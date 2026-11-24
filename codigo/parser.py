@@ -256,7 +256,6 @@ class GramaticaBootSim:
     # ---------- errores sintacticos ----------
 
     def guardar_parcial(self):
-        # lo ya reconocido (sentencias completas del nivel superior) sirve para --debug aunque haya errores
         for simbolo in self.parser.symstack:
             if getattr(simbolo, 'type', None) == 'lista_sentencias' and isinstance(simbolo.value, list):
                 self.parcial = Programa(list(simbolo.value), linea=1, columna=1)

@@ -12,7 +12,7 @@ import sys
 import traceback
 from types import SimpleNamespace
 
-# la carpeta de este archivo va primero en la ruta de modulos, se ejecute desde donde se ejecute
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # Códigos de salida del analizador e intérprete BootSim DSL

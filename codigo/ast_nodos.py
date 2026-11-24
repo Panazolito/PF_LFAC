@@ -24,7 +24,7 @@ class Nodo:
         return ''
 
 
-# ---------- sentencias ----------
+# sentencias
 
 @dataclass
 class Programa(Nodo):
@@ -95,7 +95,7 @@ class Invalida(Nodo):
     pass
 
 
-# ---------- expresiones ----------
+# expresiones 
 
 @dataclass
 class BinOp(Nodo):
@@ -149,7 +149,7 @@ class Opcion(Nodo):
         return self.valor
 
 
-# ---------- recorrido y dibujo ----------
+# recorrido y dibujo
 
 def recorrer(nodo):
     """entrega el nodo y todos sus descendientes, de arriba hacia abajo y de izquierda a derecha."""

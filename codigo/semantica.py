@@ -349,7 +349,6 @@ class AnalizadorSemantico(Visitante):
         antes = self.ctx.copiar()
         base = self.pasos
         if cantidad is None:
-            # no se sabe cuantas veces corre: se revisa dos veces (la segunda empieza donde termino la primera)
             self.incierto += 1
             self.pasada(nodo.cuerpo)
             self.vuelta += 1
