@@ -1,0 +1,15 @@
+# Ignorar únicamente archivos temporales de Python y de sistema
+__pycache__/
+*.py[cod]
+*.tmp
+*.temp
+*.bak
+~$*
+.~lock.*
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+sitio/node_modules/
+sitio/dist/
