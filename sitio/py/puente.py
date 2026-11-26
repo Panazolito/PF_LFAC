@@ -1,41 +1,41 @@
-"""puente entre la pagina web y bootsim dsl.
+"""Puente entre la interfaz web local y el analizador BootSim DSL.
 
-no reimplementa nada: llama al main.py de verdad (la misma salida que la terminal) y a las funciones reales del lexer, el parser, la
-semantica y el simulador para sacar los datos que la pagina dibuja (tokens, arbol, diagnosticos, eventos). corre dentro de pyodide
-(python en el navegador) y tambien en node para la prueba de paridad.
+No reimplementa ninguna regla: invoca directamente a main.py y a los módulos
+reales (lexer, parser, ast_nodos, semantica y simulador) en una sola pasada en
+memoria, sin mutar el directorio de trabajo ni ejecutar doblemente el programa.
 """
 import io
 import json
-import os
 import sys
+import threading
 
 import ast_nodos
 import lexer
 import main as programa_principal
-import parser as analizador_sintactico
 import reglas_arranque as reglas
 import semantica
 import simulador
 
+_candado_cli = threading.Lock()
+
 
 def _valor(v):
-    """un valor del programa en una forma que json entiende."""
+    """convierte un valor del programa a un tipo serializable en JSON."""
     return v if isinstance(v, (bool, int, str)) or v is None else str(v)
 
 
 def ejecutar_cli(ruta, debug):
-    """corre main.main sobre un archivo del sistema de archivos virtual y devuelve (codigo de salida, stdout, stderr)."""
-    salida = io.TextIOWrapper(io.BytesIO(), encoding='utf-8', newline='')
-    errores = io.TextIOWrapper(io.BytesIO(), encoding='utf-8', newline='')
-    anteriores = sys.stdout, sys.stderr
-    sys.stdout, sys.stderr = salida, errores
-    try:
-        codigo = programa_principal.main([ruta] + (['--debug'] if debug else []))
-    finally:
-        sys.stdout, sys.stderr = anteriores
-    salida.flush()
-    errores.flush()
-    return codigo, salida.buffer.getvalue().decode('utf-8'), errores.buffer.getvalue().decode('utf-8')
+    """ejecuta main.main sobre un archivo y devuelve (codigo de salida, stdout, stderr)."""
+    with _candado_cli:
+        salida = io.StringIO(newline='')
+        errores = io.StringIO(newline='')
+        anteriores = sys.stdout, sys.stderr
+        sys.stdout, sys.stderr = salida, errores
+        try:
+            codigo = programa_principal.main([ruta] + (['--debug'] if debug else []))
+        finally:
+            sys.stdout, sys.stderr = anteriores
+        return codigo, salida.getvalue(), errores.getvalue()
 
 
 def ejecutar_cli_json(ruta, debug):
@@ -47,21 +47,22 @@ def _diagnostico(clase, regla, linea, columna, mensaje):
     return {'clase': clase, 'regla': regla, 'linea': linea, 'columna': columna, 'mensaje': mensaje}
 
 
-def analizar_json(ruta, debug):
-    """todo lo que la pagina muestra de un programa: salida de la terminal y datos estructurados."""
-    codigo, salida, errores_cli = ejecutar_cli(ruta, bool(debug))
-    resultado = {'codigo': codigo, 'salida': salida, 'stderr': errores_cli, 'tokens': [], 'errores': [], 'avisos': [],
-                 'arbol': None, 'arbol_parcial': False, 'simbolos': '', 'semantica_hecha': False, 'pasos_minimos': None,
-                 'eventos': [], 'simulado': False}
-    try:
-        texto = programa_principal.leer_archivo(ruta)
-    except Exception:  # un archivo ilegible ya lo explico la terminal
-        return json.dumps(resultado, ensure_ascii=False)
+def _resultado_vacio(codigo, salida, stderr):
+    return {
+        'codigo': codigo, 'salida': salida, 'stderr': stderr, 'tokens': [], 'errores': [], 'avisos': [],
+        'arbol': None, 'arbol_parcial': False, 'simbolos': '', 'semantica_hecha': False, 'pasos_minimos': None,
+        'eventos': [], 'simulado': False,
+    }
 
-    tokens, _ = lexer.tokenizar(texto)
+
+def _construir_datos(codigo, salida, stderr, texto, proceso, tokens_existentes=None):
+    resultado = _resultado_vacio(codigo, salida, stderr)
+    if proceso is None:
+        return resultado
+
+    tokens = tokens_existentes if tokens_existentes is not None else lexer.tokenizar(texto)[0]
     resultado['tokens'] = [{'tipo': t.tipo, 'valor': _valor(t.valor), 'linea': t.linea, 'columna': t.columna} for t in tokens]
 
-    proceso = simulador.procesar(texto)
     analisis = proceso.analisis
     sintactico = analisis.sintactico
     for e in sintactico.errores_lexicos:
@@ -95,7 +96,31 @@ def analizar_json(ruta, debug):
             'error_ejecucion': None if sim.error_ejecucion is None else
             {'linea': sim.error_ejecucion.linea, 'columna': sim.error_ejecucion.columna, 'mensaje': sim.error_ejecucion.mensaje},
         }
-    return json.dumps(resultado, ensure_ascii=False)
+    return resultado
+
+
+def analizar_texto_json(texto, ruta_mostrar='programa.dsl', debug=False):
+    """analiza texto en memoria en una sola pasada, generando la salida exacta de la CLI y los datos estructurados."""
+    texto_norm = lexer.normalizar_bom(texto)
+    salida = io.StringIO()
+    errores_cli = io.StringIO()
+    codigo, proceso, tokens_debug = programa_principal.ejecutar_texto(
+        texto_norm, ruta_mostrar, bool(debug), out=salida, err=errores_cli
+    )
+    datos = _construir_datos(codigo, salida.getvalue(), errores_cli.getvalue(), texto_norm, proceso, tokens_debug)
+    return json.dumps(datos, ensure_ascii=False)
+
+
+def analizar_json(ruta, debug):
+    """analiza un archivo en disco en una sola pasada y devuelve JSON con la salida CLI y los datos estructurados."""
+    try:
+        texto = programa_principal.leer_archivo(ruta)
+    except programa_principal.ErrorDeArchivo as error:
+        return json.dumps(
+            _resultado_vacio(programa_principal.ARCHIVO, '', f'error de archivo: {error}\n'),
+            ensure_ascii=False,
+        )
+    return analizar_texto_json(texto, ruta, bool(debug))
 
 
 def reglas_json():

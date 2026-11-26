@@ -3,16 +3,17 @@
 Este directorio contiene la implementación modular del analizador léxico, analizador sintáctico LALR(1), Árbol de Sintaxis Abstracta (AST), validador semántico y simulador de arranque para **BootSim DSL**, desarrollado en **Python 3.12.10** utilizando exclusivamente **PLY 3.11**.
 
 ## 1. Archivos del Analizador
-* `lexer.py`: Analizador léxico en PLY. Reconoce los 12 comandos del dominio, 35 palabras reservadas en mayúsculas, identificadores, enteros, cadenas, operadores y comentarios (`#` y `//`), reportando errores léxicos con línea y columna exactas y recuperación vía `t.lexer.skip(1)`.
-* `parser.py`: Analizador sintáctico LALR(1) en PLY (94 estados, 0 conflictos shift/reduce y 0 reduce/reduce). Construye el AST y aplica recuperación de errores mediante `sentencia : error PUNTOYCOMA` con `p.parser.errok()`.
-* `ast_nodos.py`: Define las 12 clases `@dataclass(kw_only=True)` del AST (`Programa`, `Asignar`, `Comando`, `Si`, `Repetir`, `Bloque`, `BinOp`, `UnOp`, `Literal`, `Variable`, `Opcion`, `Invalida`), el patrón `Visitante` y la impresión indentada (`formatear_arbol`).
-* `semantica.py`: Primera pasada independiente sobre el AST. Verifica variables no declaradas (`S1`), orden de etapas del arranque (`S2`), límites de hardware (`S3`: CPU 1–64 núcleos, RAM 0–1024 GB, disco 0–16384 GB, `REPEAT` 0–1000), compatibilidad de tipos (`S4`), compatibilidad firmware/esquema (`S5`), división entre cero (`S6`), argumentos (`S7`) y cota de 10 000 pasos (`S8`).
-* `reglas_arranque.py`: Define las transiciones entre los 7 estados normales (`APAGADO`, `ENCENDIDO`, `POST_OK`, `DISPOSITIVO_ELEGIDO`, `GESTOR_CARGADO`, `KERNEL_CARGADO`, `SO_ACTIVO`) y los 3 estados de fallo simulado (`ERROR_POST`, `ERROR_ARRANQUE`, `KERNEL_PANIC`).
-* `simulador.py`: Segunda pasada sobre el AST. Ejecuta únicamente programas libres de errores léxicos, sintácticos y semánticos.
-* `main.py`: Punto de entrada desde línea de comandos (`--debug`, `--help`).
+* `lexer.py`: Analizador léxico en PLY. Reconoce los 12 comandos del dominio, 35 palabras reservadas en mayúsculas, identificadores, enteros (acotados a 18 dígitos significativos), cadenas, operadores y comentarios (`#` y `//`), normaliza UTF-8 BOM inicial y reporta errores léxicos con línea y columna exactas con recuperación vía `t.lexer.skip(1)`.
+* `parser.py`: Analizador sintáctico LALR(1) en PLY (0 conflictos shift/reduce y 0 reduce/reduce). Construye el AST, aplica recuperación de errores tanto en sentencias (`error PUNTOYCOMA`) como en cierres de bloques (`IF/ELSE/ENDIF`, `REPEAT/ENDREPEAT`, `BEGIN/END`) con `p.parser.errok()`, y protege el acceso concurrente mediante `threading.Lock`.
+* `ast_nodos.py`: Define las 12 clases `@dataclass(kw_only=True)` del AST (`Programa`, `Asignar`, `Comando`, `Si`, `Repetir`, `Bloque`, `BinOp`, `UnOp`, `Literal`, `Variable`, `Opcion`, `Invalida`), el patrón `Visitante` con cota de profundidad (`MAX_PROFUNDIDAD_AST = 200`), recorrido iterativo y la impresión indentada (`formatear_arbol`).
+* `semantica.py`: Primera pasada independiente sobre el AST. Verifica variables no declaradas (`S1`), orden de etapas del arranque (`S2`), límites de hardware y cota numérica `±10^18` (`S3`: CPU 1–64 núcleos, RAM 0–1024 GB, disco 0–16384 GB, `REPEAT` 0–1000), compatibilidad de tipos (`S4`), compatibilidad firmware/esquema (`S5`), división entre cero (`S6`), argumentos (`S7`) y cotas de ejecución/complejidad (`S8`: 10 000 pasos y presupuesto de visitas). Incluye análisis con punto fijo para `REPEAT` constante y una sola pasada lineal con intersección de contexto para `REPEAT` incierto.
+* `reglas_arranque.py`: Define las transiciones entre los 7 estados normales (`APAGADO`, `ENCENDIDO`, `POST_OK`, `DISPOSITIVO_ELEGIDO`, `GESTOR_CARGADO`, `KERNEL_CARGADO`, `SO_ACTIVO`), los 3 estados de fallo simulado (`ERROR_POST`, `ERROR_ARRANQUE`, `KERNEL_PANIC`) y las cotas de seguridad del dominio.
+* `simulador.py`: Segunda pasada sobre el AST. Ejecuta únicamente programas libres de errores léxicos, sintácticos y semánticos, reforzando límites numéricos (`±10^18`) y de profundidad en tiempo de ejecución.
+* `main.py`: Punto de entrada desde línea de comandos (`--debug`, `--help`) con función `ejecutar_texto()` reutilizable en memoria.
+* `servidor_web.py`: Servidor HTTP local (`127.0.0.1:8000`) con validación de origen (`CSRF`), límites de tamaño de petición (`64 KB`), confinamiento de rutas (`Path.is_relative_to`), cabeceras de seguridad (`CSP`, `nosniff`, `DENY`) y cálculo en vivo de paridad CLI vs Web.
 * `ply/`: Copia local de PLY 3.11.
 * `requirements.txt`: Fija `ply==3.11`.
-* `run` y `run.bat`: Scripts ejecutables para sistemas Unix y Windows.
+* `run` (Linux/macOS/WSL con `LF` y permisos ejecutables) y `run.bat` (Windows): Scripts ejecutables.
 
 ## 2. Comandos de Ejecución
 

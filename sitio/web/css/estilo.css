@@ -1,9 +1,5 @@
 /* BootSim DSL: sistema visual "circuito claro". claro por defecto, azul petroleo y turquesa, sin degradados fuertes.
-   tipografias alojadas en el sitio (licencia SIL OFL 1.1): Plus Jakarta Sans (titulos), DM Sans (texto), JetBrains Mono (codigo). */
-
-@font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 200 800; font-display: swap; src: url("../fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2"); }
-@font-face { font-family: "DM Sans"; font-style: normal; font-weight: 100 1000; font-display: swap; src: url("../fonts/dm-sans-latin-wght-normal.woff2") format("woff2"); }
-@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url("../fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2"); }
+   usa la pila tipográfica nativa del sistema sin depender de archivos de fuente externos. */
 
 :root {
   --fondo: #E9F8FA;
@@ -61,10 +57,12 @@ kbd { font-size: .82em; padding: .1em .5em; border-radius: 6px; background: #fff
 .marca b { color: var(--enlace); font-weight: 800; }
 .marca__icono { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--primario); color: var(--titulo); }
 .marca__icono svg { width: 24px; height: 24px; }
-.menu { display: flex; align-items: center; gap: 2px; margin-inline: auto; }
+.menu { position: relative; display: flex; align-items: center; gap: 2px; margin-inline: auto; }
 .menu a { color: var(--titulo); text-decoration: none; padding: 10px 14px; border-radius: 999px; font: 600 .95rem/1 var(--fuente-titulo); position: relative; transition: background .18s; }
 .menu a:hover { background: var(--fondo); color: var(--titulo); }
-.menu a[aria-current="true"]::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--primario); }
+.menu__indicador { position: absolute; left: 0; bottom: 3px; z-index: 2; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--primario); pointer-events: none; opacity: 0; transform: translate3d(0, 0, 0); transition: transform .42s cubic-bezier(.22, 1, .36, 1), opacity .2s ease; will-change: transform; }
+.menu__indicador.visible { opacity: 1; }
+.menu__indicador.sin-transicion { transition: none !important; }
 .menu__laboratorio { display: none !important; }
 .boton-menu { display: none; width: 46px; height: 46px; border-radius: 14px; border: 1px solid var(--borde-fuerte); background: #fff; cursor: pointer; place-items: center; padding: 0; margin-left: auto; }
 .boton-menu__barras { position: relative; width: 20px; height: 14px; display: block; }
@@ -457,7 +455,7 @@ g.activo > .pl-cpu { fill: #07303a; }
   .menu.abierto { display: flex; }
   .menu a { padding: 15px 18px; font-size: 1.02rem; border-radius: 14px; }
   .menu a[aria-current="true"] { background: var(--fondo); }
-  .menu a[aria-current="true"]::after { display: none; }
+  .menu__indicador { display: none; }
   .menu__laboratorio { display: inline-flex !important; justify-content: center; align-items: center; gap: 8px; margin-top: 6px; background: var(--primario); color: var(--sobre-primario) !important; }
   .menu__laboratorio svg { width: 18px; height: 18px; }
   .heroe { padding: 44px 0 72px; }
@@ -498,7 +496,7 @@ g.activo > .pl-cpu { fill: #07303a; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+  *:not(.menu__indicador), *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .js .reveal { opacity: 1; transform: none; }
 }
 @media print {

@@ -118,8 +118,8 @@ worker.onerror = () => motorFallo('el navegador no pudo iniciar el motor');
 function motorFallo(mensaje) {
   const punto = document.querySelector('#estado-motor .punto');
   punto.className = 'punto punto--fallo';
-  $('estado-motor-texto').textContent = 'No se pudo cargar el motor de Python';
-  veredicto('error', 'La demostración no pudo arrancar', `${mensaje}. Hace falta un navegador reciente con WebAssembly. El código y las pruebas siguen en el repositorio.`);
+  $('estado-motor-texto').textContent = 'No se pudo conectar con el motor de Python';
+  veredicto('error', 'La demostración no pudo arrancar', `${mensaje}. El código y las pruebas siguen disponibles desde la terminal con 'python codigo/main.py'.`);
 }
 
 function motorListo(r) {
@@ -127,7 +127,7 @@ function motorListo(r) {
   listo = true;
   const punto = document.querySelector('#estado-motor .punto');
   punto.className = 'punto punto--listo';
-  $('estado-motor-texto').textContent = `Listo: Python ${r.python} en WebAssembly · PLY ${r.ply}`;
+  $('estado-motor-texto').textContent = `Listo: Python ${r.python} local · PLY ${r.ply}`;
   $('boton-ejecutar').disabled = false;
   editor.palabras(r.palabras);
   maquina = crearMaquina($('maquina'), r);
@@ -333,7 +333,7 @@ function pintarSalida(d) {
   $('salida-nota').replaceChildren(
     document.createTextNode('Esto es lo que imprime, letra por letra, '),
     crear('code', '', `python codigo/main.py ${u.ruta}${u.debug ? ' --debug' : ''}`),
-    document.createTextNode(` con código de salida ${d.codigo}. Corrió en ${d.milisegundos} ms dentro de tu navegador.`),
+    document.createTextNode(` con código de salida ${d.codigo}. Corrió en ${d.milisegundos} ms en el servidor local.`),
   );
 }
 $('copiar-salida').addEventListener('click', async (e) => {
@@ -454,15 +454,15 @@ async function cargarFidelidad() {
       crear('p', '', bien ? 'Cada programa dio el mismo código de salida, la misma salida normal y la misma salida de errores en la terminal y en el navegador.' : `Hay ${p.diferencias.length} diferencias entre la terminal y el navegador. Revisa el informe antes de fiarte de esta demostración.`),
       crear('ul', 'fid-lista', undefined, [
         fila('Casos', `${p.casos} (${grupos})`),
-        fila('Terminal', `Python ${p.python_de_la_terminal} + PLY ${p.ply_de_la_terminal}`),
-        fila('Navegador', `Python ${p.python_en_pyodide} + PLY ${p.ply_en_pyodide}`),
-        fila('Motor', `Pyodide ${p.pyodide}`),
+        fila('Terminal (CLI)', `Python ${p.python_de_la_terminal} + PLY ${p.ply_de_la_terminal}`),
+        fila('Puente web', `Python ${p.python_en_web} + PLY ${p.ply_en_web}`),
+        fila('Motor', p.motor),
         fila('Comparado', p.campos_comparados.join(', ')),
         fila('Informe generado', p.generado.slice(0, 10)),
         ...(p.saltos_de_linea_normalizados ? [fila('Nota', 'saltos de línea de Windows normalizados')] : []),
       ]),
     );
-    if (v) $('pie-version').textContent = `Pyodide ${v.pyodide} · PLY ${v.ply}`;
+    if (v) $('pie-version').textContent = `${v.motor} · PLY ${v.ply}`;
   } catch (e) {
     caja.replaceChildren(crear('p', 'vacio', 'Esta copia de la página se construyó sin ejecutar la comparación, así que no hay cifra que mostrar. No se inventa ninguna.'));
   }

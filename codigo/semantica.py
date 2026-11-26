@@ -16,9 +16,15 @@ from dataclasses import dataclass
 
 import parser as analizador_sintactico
 import reglas_arranque as reglas
-from ast_nodos import Asignar, BinOp, Bloque, Literal, Opcion, Programa, Repetir, Si, UnOp, Variable, Visitante
+from ast_nodos import (Asignar, BinOp, Bloque, ErrorProfundidadAST, Literal, Opcion, Programa, Repetir, Si, UnOp,
+                       Variable, Visitante)
 
 Diagnostico = namedtuple('Diagnostico', ['severidad', 'regla', 'linea', 'columna', 'mensaje'])
+
+
+class _LimiteVisitasSemantico(Exception):
+    """interrumpe el analisis si un programa supera el presupuesto maximo de nodos visitados."""
+    pass
 
 ARITMETICOS = ('+', '-', '*', '/')
 RELACIONALES = ('<', '>', '<=', '>=')
@@ -93,6 +99,11 @@ class Contexto:
         nuevo.previsto = None if self.previsto is None else (self.previsto[0], dict(self.previsto[1]))
         return nuevo
 
+    def clave(self):
+        """instantanea comparable del contexto para detectar punto fijo en bucles REPEAT."""
+        previsto = None if self.previsto is None else (self.previsto[0], tuple(sorted(self.previsto[1].items())))
+        return (self.etapa, frozenset(self.lecturas), tuple(sorted(self.simbolos.items())), previsto)
+
 
 @dataclass
 class ResultadoSemantico:
@@ -122,6 +133,14 @@ class AnalizadorSemantico(Visitante):
         self.incierto = 0
         self.pasos = 0
         self.exceso_avisado = False
+        self.visitas = 0
+        self._rastreo_post = []
+
+    def visitar(self, nodo):
+        self.visitas += 1
+        if self.visitas > reglas.MAX_VISITAS_SEMANTICA:
+            raise _LimiteVisitasSemantico()
+        return super().visitar(nodo)
 
     # ---------- diagnosticos y pasos ----------
 
@@ -244,6 +263,8 @@ class AnalizadorSemantico(Visitante):
         if nombre == 'SHOW_STATUS':
             return True
         if nombre == 'RESET_SYSTEM':
+            for marca in self._rastreo_post:
+                marca[0] = True
             ctx.etapa = 'APAGADO'
             ctx.lecturas.clear()
             return True
@@ -257,6 +278,9 @@ class AnalizadorSemantico(Visitante):
             if faltan:
                 self.error('S2', nodo, f'RUN_POST necesita antes {", ".join(faltan)}')
                 return False
+            for marca in self._rastreo_post:
+                if not marca[0]:
+                    marca[1] = True
         if nombre in reglas.LIMITES:
             ctx.lecturas.add(reglas.LIMITES[nombre][2])
         ctx.etapa = destino
@@ -346,35 +370,82 @@ class AnalizadorSemantico(Visitante):
         if cantidad == 0:
             self.revisar_sin_ejecutar(nodo.cuerpo)
             return
+
+        modificadas = asignadas(nodo.cuerpo)
         antes = self.ctx.copiar()
         base = self.pasos
+
         if cantidad is None:
+            # cantidad incierta (puede ser 0, 1 o mas): una sola pasada O(N) para evitar explosion exponencial O(2^d)
+            for nombre in modificadas:
+                if nombre in self.ctx.simbolos:
+                    self.ctx.simbolos[nombre] = (self.ctx.simbolos[nombre][0], None)
+            marca_post = [False, False]  # [vio_reset, post_antes_de_reset]
+            self._rastreo_post.append(marca_post)
             self.incierto += 1
-            self.pasada(nodo.cuerpo)
-            self.vuelta += 1
-            self.pasada(nodo.cuerpo)
-            self.vuelta -= 1
-            self.incierto -= 1
-            self.pasos = base
-            if antes.previsto != self.ctx.previsto:
-                self.ctx.previsto = None
-        else:
-            self.pasada(nodo.cuerpo)
-            pasos_1 = self.pasos - base
-            if cantidad >= 2:
-                despues_1 = self.ctx.previsto
-                inicio_2 = self.pasos
-                self.vuelta += 1
+            try:
                 self.pasada(nodo.cuerpo)
-                self.vuelta -= 1
-                pasos_2 = self.pasos - inicio_2
-                if cantidad > 2:
-                    self.agregar_pasos((cantidad - 2) * min(pasos_1, pasos_2), nodo)
-                    if despues_1 != self.ctx.previsto:
-                        self.ctx.previsto = None
-        for nombre in asignadas(nodo.cuerpo):
-            if nombre in self.ctx.simbolos:
-                self.ctx.simbolos[nombre] = (self.ctx.simbolos[nombre][0], None)
+            finally:
+                self.incierto -= 1
+                self._rastreo_post.pop()
+            despues = self.ctx
+            self.pasos = base
+            if self.revisar_orden:
+                if despues.etapa != antes.etapa:
+                    self.error(
+                        'S2',
+                        nodo,
+                        f'el cuerpo del REPEAT cambia la etapa de {antes.etapa} a {despues.etapa} y la cantidad de repeticiones no se puede calcular',
+                    )
+                elif marca_post[1]:
+                    faltan = [COMANDO_DE_LECTURA[k] for k in reglas.LECTURAS if k not in despues.lecturas]
+                    if faltan:
+                        self.error('S2', nodo, f'RUN_POST necesita antes {", ".join(faltan)} (al repetir el cuerpo del REPEAT)')
+            # como el ciclo puede correr 0 veces, solo sobreviven simbolos y lecturas garantizados antes de entrar
+            final = Contexto()
+            final.etapa = antes.etapa
+            final.lecturas = antes.lecturas & despues.lecturas
+            final.simbolos = {}
+            for nombre, (tipo_a, valor_a) in antes.simbolos.items():
+                tipo_b, valor_b = despues.simbolos.get(nombre, (tipo_a, valor_a))
+                tipo_final = tipo_a if (tipo_b is None or tipo_a == tipo_b) else None
+                valor_final = valor_a if (nombre not in modificadas and valor_a == valor_b) else None
+                final.simbolos[nombre] = (tipo_final, valor_final)
+            final.previsto = antes.previsto if antes.previsto == despues.previsto else None
+            self.ctx = final
+            return
+
+        # cantidad entera conocida (>= 1): desenrolla hasta punto fijo o presupuesto para detectar S3/S6 en cualquier vuelta
+        presupuesto_bucle = min(5000, reglas.MAX_VISITAS_SEMANTICA // 4)
+        visitas_inicio = self.visitas
+        truncado = False
+        for vuelta in range(cantidad):
+            clave_antes = self.ctx.clave()
+            pasos_antes = self.pasos
+            if vuelta >= 1:
+                self.vuelta += 1
+            try:
+                self.pasada(nodo.cuerpo)
+            finally:
+                if vuelta >= 1:
+                    self.vuelta -= 1
+            pasos_vuelta = self.pasos - pasos_antes
+            restantes = cantidad - vuelta - 1
+            if restantes <= 0:
+                break
+            if self.ctx.clave() == clave_antes:
+                # punto fijo alcanzado: proyecta en O(1) los pasos restantes sin repetir pasadas identicas
+                self.agregar_pasos(restantes * pasos_vuelta, nodo)
+                break
+            if self.pasos > reglas.MAX_PASOS or (self.visitas - visitas_inicio) >= presupuesto_bucle:
+                self.agregar_pasos(restantes * pasos_vuelta, nodo)
+                truncado = True
+                break
+        if truncado:
+            for nombre in modificadas:
+                if nombre in self.ctx.simbolos:
+                    self.ctx.simbolos[nombre] = (self.ctx.simbolos[nombre][0], None)
+            self.ctx.previsto = None
 
     # ---------- expresiones: cada una devuelve (tipo, valor); tipo nulo = no se sabe; valor nulo = no se puede calcular ----------
 
@@ -407,7 +478,11 @@ class AnalizadorSemantico(Visitante):
             return (pedido, None)
         if valor is None:
             return (pedido, None)
-        return (pedido, (not valor) if nodo.operador == 'NOT' else -valor)
+        resultado_un = (not valor) if nodo.operador == 'NOT' else -valor
+        if pedido == 'entero' and abs(resultado_un) > reglas.MAX_ENTERO:
+            self.error('S3', nodo, f'el resultado numérico supera el límite permitido (±{reglas.MAX_ENTERO})')
+            return (pedido, None)
+        return (pedido, resultado_un)
 
     def visitar_BinOp(self, nodo):
         if nodo.operador not in ARITMETICOS + RELACIONALES + LOGICOS + IGUALDAD:
@@ -438,7 +513,11 @@ class AnalizadorSemantico(Visitante):
             return (resultado, None)
         if valor_izq is None or valor_der is None:
             return (resultado, None)
-        return (resultado, calcular(operador, valor_izq, valor_der))
+        valor_res = calcular(operador, valor_izq, valor_der)
+        if resultado == 'entero' and abs(valor_res) > reglas.MAX_ENTERO:
+            self.error('S3', nodo, f'el resultado numérico supera el límite permitido (±{reglas.MAX_ENTERO})')
+            return (resultado, None)
+        return (resultado, valor_res)
 
 
 # ---------- interfaz ----------
@@ -448,7 +527,12 @@ def analizar_semantica(programa):
     if not isinstance(programa, Programa):
         raise TypeError('analizar_semantica espera el Programa que devuelve el parser')
     analizador = AnalizadorSemantico()
-    analizador.visitar(programa)
+    try:
+        analizador.visitar(programa)
+    except ErrorProfundidadAST as fallo:
+        analizador.error('S8', fallo.nodo, str(fallo))
+    except _LimiteVisitasSemantico:
+        analizador.error('S8', programa, f'el programa supera la complejidad máxima de análisis ({reglas.MAX_VISITAS_SEMANTICA} nodos evaluados)')
     ordenados = sorted(analizador.diagnosticos, key=lambda d: (d.linea, d.columna, d.regla))
     ctx = analizador.ctx
     return ResultadoSemantico(

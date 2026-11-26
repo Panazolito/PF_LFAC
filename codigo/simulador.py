@@ -8,7 +8,7 @@ from collections import namedtuple
 from dataclasses import dataclass
 
 import reglas_arranque as reglas
-from ast_nodos import Programa, Visitante
+from ast_nodos import ErrorProfundidadAST, Programa, Visitante
 from semantica import ARITMETICOS, IGUALDAD, LOGICOS, RELACIONALES, calcular, validar_texto
 
 Evento = namedtuple('Evento', ['linea', 'columna', 'comando', 'argumentos', 'tipo', 'mensaje', 'estado_antes', 'estado_despues'])
@@ -107,6 +107,8 @@ class Simulador(Visitante):
             self.visitar(programa)
         except ErrorEjecucion as fallo:
             error = fallo.fallo
+        except ErrorProfundidadAST as fallo:
+            error = Fallo(fallo.nodo.linea, fallo.nodo.columna, str(fallo))
         return ResultadoSimulacion(
             eventos=list(self.eventos), traza=list(self.traza), variables=dict(self.variables), estado_final=self.estado,
             datos_finales=dict(self.datos), pasos=self.pasos, errores_simulados=self.errores_simulados,
@@ -215,7 +217,10 @@ class Simulador(Visitante):
         if nodo.operador == '-':
             if type(valor) is not int:
                 raise ErrorEjecucion(nodo, "'-' espera un valor entero")
-            return -valor
+            resultado = -valor
+            if abs(resultado) > reglas.MAX_ENTERO:
+                raise ErrorEjecucion(nodo, f'el resultado numérico supera el límite permitido (±{reglas.MAX_ENTERO})')
+            return resultado
         raise ErrorEjecucion(nodo, f"'{nodo.operador}' no es un operador unario de BootSim")
 
     def visitar_BinOp(self, nodo):
@@ -236,7 +241,10 @@ class Simulador(Visitante):
             raise ErrorEjecucion(nodo, f"'{operador}' compara valores de tipos distintos")
         if operador == '/' and der == 0:
             raise ErrorEjecucion(nodo, 'división entre cero')
-        return calcular(operador, izq, der)
+        resultado = calcular(operador, izq, der)
+        if operador in ARITMETICOS and abs(resultado) > reglas.MAX_ENTERO:
+            raise ErrorEjecucion(nodo, f'el resultado numérico supera el límite permitido (±{reglas.MAX_ENTERO})')
+        return resultado
 
 
 def simular(programa):

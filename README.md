@@ -54,12 +54,15 @@ python codigo/main.py pruebas/validos/valido_01.dsl
 # Ejecución con la opción --debug (muestra tokens, AST indentado, validación semántica y traza)
 python codigo/main.py pruebas/validos/valido_01.dsl --debug
 
-# Ejecución mediante el script lanzador
+# Ejecución mediante el script lanzador (Windows o Linux/macOS/WSL)
 codigo\run.bat pruebas\validos\valido_05.dsl
+./codigo/run pruebas/validos/valido_05.dsl
 
 # Abrir la Interfaz Web Interactiva en el navegador (http://127.0.0.1:8000/)
 python codigo/servidor_web.py
 ```
+
+> **Nota sobre el paquete de entrega oficial (`.zip`):** Conforme a la Sección 8 de las indicaciones, el `.zip` oficial incluye `informe_tecnico.docx`, `bitacora_ddr.docx`, `declaracion_ia.docx`, `video.txt`, `codigo/`, `pruebas/validos/`, `pruebas/invalidos/`, `reflexiones/` y `anexo_D_antlr/` (opcional). Las carpetas `sitio/` y `assets/` dan soporte a la interfaz web interactiva local (`python codigo/servidor_web.py`) y a las capturas del repositorio.
 
 ## 5. Integrantes del Equipo (Grupo 1IL-143)
 1. **Víctor Sánchez** (20-70-7342) — Gramática libre de contexto (EBNF), precedencia y `parser.py`

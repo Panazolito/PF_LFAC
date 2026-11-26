@@ -113,8 +113,9 @@ def codificacion_de_la_consola():
 def configurar_salida():
     """que un caracter que la consola no sabe dibujar salga como '?' en vez de tumbar el programa, y que las tildes salgan bien por tuberias."""
     codificacion = codificacion_de_la_consola()
-    for flujo in (sys.stdout, sys.stderr):
-        if not hasattr(flujo, 'reconfigure'):
+    for flujo, original in ((sys.stdout, sys.__stdout__), (sys.stderr, sys.__stderr__)):
+        # solo reconfigura flujos reales del proceso; nunca buffers capturados en memoria
+        if flujo is not original or not hasattr(flujo, 'reconfigure'):
             continue
         if codificacion and not flujo.isatty():
             try:
@@ -125,39 +126,115 @@ def configurar_salida():
         flujo.reconfigure(errors='replace')
 
 
-def titulo(texto):
-    print(f'\n=== {texto} ===')
+def titulo(texto, out=None):
+    print(f'\n=== {texto} ===', file=out)
 
 
-def mostrar_depuracion_inicial(texto, analisis, lexer, ast_nodos, semantica):
+def mostrar_depuracion_inicial(texto, analisis, lexer, ast_nodos, semantica, out=None):
     tokens, _ = lexer.tokenizar(texto)
-    titulo('tokens')
-    print(lexer.formatear_tokens(tokens))
-    titulo('árbol sintáctico')
+    titulo('tokens', out)
+    print(lexer.formatear_tokens(tokens), file=out)
+    titulo('árbol sintáctico', out)
     if analisis.sintactico.arbol_parcial is not None:
-        print(ast_nodos.formatear_arbol(analisis.sintactico.arbol_parcial))
+        print(ast_nodos.formatear_arbol(analisis.sintactico.arbol_parcial), file=out)
         if not analisis.sintactico.sin_errores:
-            print('(árbol parcial: el programa tiene errores léxicos o sintácticos)')
+            print('(árbol parcial: el programa tiene errores léxicos o sintácticos)', file=out)
     else:
-        print('(no se pudo construir ningún árbol)')
-    titulo('análisis semántico')
+        print('(no se pudo construir ningún árbol)', file=out)
+    titulo('análisis semántico', out)
     if analisis.semantico is None:
-        print('(no se hizo: antes hay errores léxicos o sintácticos)')
-        return
+        print('(no se hizo: antes hay errores léxicos o sintácticos)', file=out)
+        return tokens
     diagnosticos = semantica.formatear_diagnosticos(analisis.semantico)
-    print('\n'.join(diagnosticos) if diagnosticos else 'sin errores ni avisos')
-    print(semantica.formatear_simbolos(analisis.semantico.simbolos))
-    print(f'pasos mínimos de ejecución: {analisis.semantico.pasos_minimos}; etapa al final (sin fallos): {analisis.semantico.etapa_final}')
+    print('\n'.join(diagnosticos) if diagnosticos else 'sin errores ni avisos', file=out)
+    print(semantica.formatear_simbolos(analisis.semantico.simbolos), file=out)
+    print(f'pasos mínimos de ejecución: {analisis.semantico.pasos_minimos}; etapa al final (sin fallos): {analisis.semantico.etapa_final}', file=out)
+    return tokens
 
 
-def ejecutar(ruta, debug):
-    """hace todo el trabajo y devuelve el codigo de salida."""
+def ejecutar_texto(texto, ruta, debug, out=None, err=None):
+    """analiza y simula texto en memoria sin tocar el disco ni el directorio actual.
+
+    devuelve (codigo_salida, proceso, tokens_depuracion). produce exactamente la misma salida que la CLI.
+    """
+    out = sys.stdout if out is None else out
+    err = sys.stderr if err is None else err
     try:
         import ast_nodos
         import lexer
         import parser as analizador_sintactico
         import semantica
         import simulador
+    except ImportError as error:
+        print(f'error: falta una dependencia ({error}). Instálela con: pip install -r requirements.txt', file=err)
+        return INTERNO, None, None
+
+    texto = lexer.normalizar_bom(texto)
+    if not texto.strip():
+        print(f"error de archivo: el archivo '{ruta}' está vacío: no hay nada que analizar.", file=err)
+        return ARCHIVO, None, None
+
+    print(f'BootSim DSL | archivo: {ruta}', file=out)
+    proceso = simulador.procesar(texto)
+    analisis = proceso.analisis
+    tokens_debug = None
+    if debug:
+        tokens_debug = mostrar_depuracion_inicial(texto, analisis, lexer, ast_nodos, semantica, out=out)
+
+    errores = analizador_sintactico.formatear_errores(analisis.sintactico)
+    if analisis.semantico is not None:
+        errores += semantica.formatear_diagnosticos(SimpleNamespace(errores=analisis.semantico.errores, avisos=[]))
+    if errores:
+        titulo('errores de análisis', out)
+        print('\n'.join(errores), file=out)
+        print('\nRECHAZADO: el programa tiene errores, así que no se simuló nada.', file=out)
+        return RECHAZADO, proceso, tokens_debug
+
+    if analisis.semantico.avisos and not debug:
+        titulo('avisos (no impiden simular)', out)
+        avisos = semantica.formatear_diagnosticos(SimpleNamespace(errores=[], avisos=analisis.semantico.avisos))
+        print('\n'.join(avisos), file=out)
+
+    simulacion = proceso.simulacion
+    titulo('simulación', out)
+    for evento in simulacion.eventos:
+        print(simulador.formatear_evento(evento), file=out)
+    if debug:
+        titulo('traza del control de flujo', out)
+        print('\n'.join(simulacion.traza) if simulacion.traza else '(el programa no usa IF ni REPEAT)', file=out)
+        titulo('variables al terminar', out)
+        if simulacion.variables:
+            for nombre in sorted(simulacion.variables):
+                print(f'{nombre} = {simulador.formatear_valor(simulacion.variables[nombre])}', file=out)
+        else:
+            print('(el programa no asigna variables)', file=out)
+
+    titulo('resumen', out)
+    print(f'estado final: {simulacion.estado_final}', file=out)
+    print(f'pasos ejecutados: {simulacion.pasos}; fallos de arranque simulados: {simulacion.errores_simulados}; comandos rechazados: {simulacion.rechazados}', file=out)
+    if simulacion.error_ejecucion is not None:
+        fallo = simulacion.error_ejecucion
+        print(f'[ejecución] línea {fallo.linea}, columna {fallo.columna}: {fallo.mensaje}', file=out)
+        print('\nERROR DE EJECUCIÓN: la simulación se detuvo antes de terminar el programa.', file=out)
+        return EJECUCION, proceso, tokens_debug
+    if simulacion.termino_en_error:
+        print(f'\nPROGRAMA CORRECTO, pero el arranque simulado terminó en el estado de error {simulacion.estado_final} (puede usar RESET_SYSTEM para recuperarse).', file=out)
+        return ARRANQUE_FALLIDO, proceso, tokens_debug
+    if simulacion.errores_simulados:
+        print(f'\nPROGRAMA CORRECTO: hubo {simulacion.errores_simulados} fallo(s) de arranque simulado(s), pero el equipo terminó en un estado normal.', file=out)
+    else:
+        print('\nPROGRAMA CORRECTO: la simulación terminó sin fallos de arranque.', file=out)
+    return EXITO, proceso, tokens_debug
+
+
+def ejecutar(ruta, debug):
+    """hace todo el trabajo sobre un archivo y devuelve el codigo de salida."""
+    try:
+        import ast_nodos  # noqa: F401
+        import lexer  # noqa: F401
+        import parser as analizador_sintactico  # noqa: F401
+        import semantica  # noqa: F401
+        import simulador  # noqa: F401
     except ImportError as error:
         print(f'error: falta una dependencia ({error}). Instálela con: pip install -r requirements.txt', file=sys.stderr)
         return INTERNO
@@ -168,56 +245,8 @@ def ejecutar(ruta, debug):
         print(f'error de archivo: {error}', file=sys.stderr)
         return ARCHIVO
 
-    print(f'BootSim DSL | archivo: {ruta}')
-    proceso = simulador.procesar(texto)
-    analisis = proceso.analisis
-    if debug:
-        mostrar_depuracion_inicial(texto, analisis, lexer, ast_nodos, semantica)
-
-    errores = analizador_sintactico.formatear_errores(analisis.sintactico)
-    if analisis.semantico is not None:
-        errores += semantica.formatear_diagnosticos(SimpleNamespace(errores=analisis.semantico.errores, avisos=[]))
-    if errores:
-        titulo('errores de análisis')
-        print('\n'.join(errores))
-        print('\nRECHAZADO: el programa tiene errores, así que no se simuló nada.')
-        return RECHAZADO
-
-    if analisis.semantico.avisos and not debug:
-        titulo('avisos (no impiden simular)')
-        avisos = semantica.formatear_diagnosticos(SimpleNamespace(errores=[], avisos=analisis.semantico.avisos))
-        print('\n'.join(avisos))
-
-    simulacion = proceso.simulacion
-    titulo('simulación')
-    for evento in simulacion.eventos:
-        print(simulador.formatear_evento(evento))
-    if debug:
-        titulo('traza del control de flujo')
-        print('\n'.join(simulacion.traza) if simulacion.traza else '(el programa no usa IF ni REPEAT)')
-        titulo('variables al terminar')
-        if simulacion.variables:
-            for nombre in sorted(simulacion.variables):
-                print(f'{nombre} = {simulador.formatear_valor(simulacion.variables[nombre])}')
-        else:
-            print('(el programa no asigna variables)')
-
-    titulo('resumen')
-    print(f'estado final: {simulacion.estado_final}')
-    print(f'pasos ejecutados: {simulacion.pasos}; fallos de arranque simulados: {simulacion.errores_simulados}; comandos rechazados: {simulacion.rechazados}')
-    if simulacion.error_ejecucion is not None:
-        fallo = simulacion.error_ejecucion
-        print(f'[ejecución] línea {fallo.linea}, columna {fallo.columna}: {fallo.mensaje}')
-        print('\nERROR DE EJECUCIÓN: la simulación se detuvo antes de terminar el programa.')
-        return EJECUCION
-    if simulacion.termino_en_error:
-        print(f'\nPROGRAMA CORRECTO, pero el arranque simulado terminó en el estado de error {simulacion.estado_final} (puede usar RESET_SYSTEM para recuperarse).')
-        return ARRANQUE_FALLIDO
-    if simulacion.errores_simulados:
-        print(f'\nPROGRAMA CORRECTO: hubo {simulacion.errores_simulados} fallo(s) de arranque simulado(s), pero el equipo terminó en un estado normal.')
-    else:
-        print('\nPROGRAMA CORRECTO: la simulación terminó sin fallos de arranque.')
-    return EXITO
+    codigo, _, _ = ejecutar_texto(texto, ruta, debug)
+    return codigo
 
 
 def main(argumentos=None):

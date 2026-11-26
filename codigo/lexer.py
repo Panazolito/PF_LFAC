@@ -14,6 +14,8 @@ from collections import namedtuple
 
 import ply.lex as lex
 
+from reglas_arranque import MAX_DIGITOS_ENTERO
+
 # ---------- palabras reservadas: 12 + 10 + 5 + 8 = 35 ----------
 COMANDOS = (
     'POWER_ON', 'CHECK_CPU', 'CHECK_RAM', 'CHECK_DISK', 'SET_FIRMWARE', 'RUN_POST',
@@ -128,7 +130,17 @@ def t_CADENA_ABIERTA(t):
 
 def t_ENTERO(t):
     r'\d+'
-    t.value = int(t.value)
+    significativos = t.value.lstrip('0') or '0'
+    if len(significativos) > MAX_DIGITOS_ENTERO:
+        anotar_error(
+            t.lexer,
+            t.lexpos,
+            f'número entero demasiado grande: máximo {MAX_DIGITOS_ENTERO} dígitos significativos',
+            t.value[:20],
+        )
+        t.value = 0
+        return t
+    t.value = int(significativos)
     return t
 
 
@@ -140,6 +152,10 @@ def t_ID(t):
 
 def t_error(t):
     caracter = t.value[0]
+    if caracter == '\ufeff' and t.lexpos == 0:
+        # ignora el BOM UTF-8 inicial para mantener paridad con open(..., encoding='utf-8-sig')
+        t.lexer.skip(1)
+        return
     if caracter in AYUDAS:
         mensaje = f'carácter inesperado {caracter!r}: {AYUDAS[caracter]}'
     elif caracter.isalpha():
@@ -168,8 +184,14 @@ def crear_lexer():
     return nuevo
 
 
+def normalizar_bom(texto):
+    """quita un unico BOM UTF-8 al inicio del texto si existe, preservando cualquier BOM en medio."""
+    return texto[1:] if texto.startswith('\ufeff') else texto
+
+
 def tokenizar(texto):
     """analiza todo el texto y devuelve (lista de TokenInfo, lista de ErrorLexico)."""
+    texto = normalizar_bom(texto)
     lexer = crear_lexer()
     lexer.input(texto)
     resultado = [TokenInfo(tok.type, tok.value, tok.lineno, columna(texto, tok.lexpos)) for tok in lexer]

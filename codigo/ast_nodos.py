@@ -6,6 +6,16 @@ se recorre en dos pasadas independientes: primero para validar la semántica (se
 """
 from dataclasses import dataclass, field
 
+from reglas_arranque import MAX_PROFUNDIDAD_AST
+
+
+class ErrorProfundidadAST(Exception):
+    """se lanza si el recorrido del AST supera la profundidad maxima permitida."""
+
+    def __init__(self, nodo, limite):
+        super().__init__(f'anidamiento excesivo: se superó la profundidad máxima del AST ({limite} niveles)')
+        self.nodo = nodo
+
 
 @dataclass
 class Nodo:
@@ -152,11 +162,14 @@ class Opcion(Nodo):
 # recorrido y dibujo
 
 def recorrer(nodo):
-    """entrega el nodo y todos sus descendientes, de arriba hacia abajo y de izquierda a derecha."""
-    yield nodo
-    for _, lista in nodo.hijos():
-        for hijo in lista:
-            yield from recorrer(hijo)
+    """entrega el nodo y todos sus descendientes, de arriba hacia abajo y de izquierda a derecha (iterativo)."""
+    pila = [nodo]
+    while pila:
+        actual = pila.pop()
+        yield actual
+        hijos = [hijo for _, lista in actual.hijos() for hijo in lista]
+        for hijo in reversed(hijos):
+            pila.append(hijo)
 
 
 class Visitante:
@@ -165,9 +178,18 @@ class Visitante:
     visitar(nodo) llama al metodo visitar_<NombreDelNodo> si existe; si no, visita los hijos.
     """
 
+    max_profundidad = MAX_PROFUNDIDAD_AST
+
     def visitar(self, nodo):
-        metodo = getattr(self, 'visitar_' + type(nodo).__name__, self.visitar_generico)
-        return metodo(nodo)
+        profundidad = getattr(self, '_profundidad', 0) + 1
+        if profundidad > self.max_profundidad:
+            raise ErrorProfundidadAST(nodo, self.max_profundidad)
+        self._profundidad = profundidad
+        try:
+            metodo = getattr(self, 'visitar_' + type(nodo).__name__, self.visitar_generico)
+            return metodo(nodo)
+        finally:
+            self._profundidad = profundidad - 1
 
     def visitar_generico(self, nodo):
         for _, lista in nodo.hijos():
@@ -176,26 +198,32 @@ class Visitante:
 
 
 def formatear_arbol(raiz, posiciones=True):
-    """texto indentado del arbol, para la opcion --debug. cada nivel baja dos espacios."""
+    """texto indentado del arbol, para la opcion --debug. cada nivel baja dos espacios (iterativo)."""
     lineas = []
-
-    def escribir(nodo, nivel):
-        etiqueta = type(nodo).__name__
-        detalle = nodo.detalle()
+    # cada entrada en la pila es ('nodo', nodo, nivel) o ('rol', nombre_rol, nivel)
+    pila = [('nodo', raiz, 0)]
+    while pila:
+        clase, objeto, nivel = pila.pop()
+        if clase == 'rol':
+            lineas.append('  ' * nivel + f'{objeto}:')
+            continue
+        etiqueta = type(objeto).__name__
+        detalle = objeto.detalle()
         texto = '  ' * nivel + etiqueta + (f' {detalle}' if detalle else '')
         if posiciones:
-            texto += f'  [{nodo.linea}:{nodo.columna}]'
+            texto += f'  [{objeto.linea}:{objeto.columna}]'
         lineas.append(texto)
-        for rol, hijos in nodo.hijos():
-            if nodo.mostrar_roles:
+        pendientes = []
+        for rol, hijos in objeto.hijos():
+            if objeto.mostrar_roles:
                 if not hijos:
                     continue
-                lineas.append('  ' * (nivel + 1) + f'{rol}:')
+                pendientes.append(('rol', rol, nivel + 1))
                 for hijo in hijos:
-                    escribir(hijo, nivel + 2)
+                    pendientes.append(('nodo', hijo, nivel + 2))
             else:
                 for hijo in hijos:
-                    escribir(hijo, nivel + 1)
-
-    escribir(raiz, 0)
+                    pendientes.append(('nodo', hijo, nivel + 1))
+        for item in reversed(pendientes):
+            pila.append(item)
     return '\n'.join(lineas)

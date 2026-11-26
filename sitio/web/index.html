@@ -4,11 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BootSim DSL: descubre cómo arranca una computadora</title>
-<meta name="description" content="Escribe instrucciones, explora cada etapa y observa el resultado de un sistema de arranque simulado. BootSim DSL corre en tu navegador con el código Python original del proyecto.">
+<meta name="description" content="Escribe instrucciones, explora cada etapa y observa el resultado de un sistema de arranque simulado. BootSim DSL corre localmente con el código Python original y PLY 3.11.">
 <meta name="theme-color" content="#E9F8FA">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2314B8C8'/%3E%3Cpath d='M9 22V10l7 7 7-7v12' fill='none' stroke='%230B3F46' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="preload" href="fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/estilo.css">
 <script>
   // la aparicion suave solo se activa si el navegador sabe hacerla; si algo falla, a los 4 s todo se muestra
@@ -48,6 +46,7 @@
       <a href="#equipo">Equipo</a>
       <a href="#resultados">Resultados</a>
       <a class="menu__laboratorio" href="#simulador">Laboratorio <svg viewBox="0 0 20 20" aria-hidden="true"><use href="#g-flecha"/></svg></a>
+      <span class="menu__indicador sin-transicion" id="menu-indicador" aria-hidden="true"></span>
     </nav>
     <a class="boton boton--oscuro cabecera__cta" href="#simulador">Laboratorio <svg viewBox="0 0 20 20" aria-hidden="true"><use href="#g-flecha"/></svg></a>
     <button class="boton-menu" id="boton-menu" type="button" aria-expanded="false" aria-controls="menu" aria-label="Abrir el menú">
@@ -156,7 +155,7 @@
     <header class="cabeza reveal">
       <p class="eyebrow">Simulador</p>
       <h2 id="t-lab">Escribe un programa y ejecútalo</h2>
-      <p>Aquí corre el código Python original del proyecto dentro de tu navegador. Elige un ejemplo o cambia el texto; nada sale de tu computadora.</p>
+      <p>Aquí corre el código Python original del proyecto mediante el servidor local (<code>python codigo/servidor_web.py</code>). Elige un ejemplo o cambia el texto; nada sale de tu computadora.</p>
     </header>
 
     <div class="lab reveal">
@@ -283,12 +282,12 @@
       </div>
 
       <div class="navegador">
-        <p class="mini-etiqueta">Dentro de tu navegador</p>
+        <p class="mini-etiqueta">En tu computadora (servidor local)</p>
         <ol class="cadena">
-          <li><b>Tu navegador</b><span>la página</span></li>
-          <li><b>Worker</b><span>un hilo aparte</span></li>
-          <li><b>Pyodide</b><span>Python en WebAssembly</span></li>
-          <li><b>BootSim + PLY</b><span>el código original</span></li>
+          <li><b>Tu navegador</b><span>la interfaz web</span></li>
+          <li><b>Worker</b><span>peticiones sin bloquear la página</span></li>
+          <li><b>Servidor local</b><span>codigo/servidor_web.py (Python)</span></li>
+          <li><b>BootSim + PLY</b><span>el código original en una pasada</span></li>
         </ol>
       </div>
     </div>
@@ -325,19 +324,18 @@
     <header class="cabeza cabeza--centro reveal">
       <p class="eyebrow">Resultados</p>
       <h2 id="t-res">Lo que ves es lo que se probó</h2>
-      <p>Cada programa se ejecuta con la terminal de verdad y con el código del navegador. Los resultados se comparan letra por letra.</p>
+      <p>Cada programa se ejecuta con la terminal real (<code>main.py</code>) y con la API local (<code>puente.py</code>). Los resultados se comparan letra por letra.</p>
     </header>
     <div class="res reveal">
-      <div class="res__principal" id="fidelidad-resultado"><p class="vacio">El informe de comparación se carga con la página.</p></div>
+      <div class="res__principal" id="fidelidad-resultado"><p class="vacio">El informe de comparación se calcula al cargar desde el servidor local.</p></div>
       <div class="res__lateral">
         <h3>Cómo se comprueba</h3>
         <ol class="pasos-comprobar">
-          <li>Todos los <code>.dsl</code> del repositorio, variantes con errores hechas con azar repetible y archivos especiales (vacío, con BOM, inexistente).</li>
-          <li>Cada uno con y sin <code>--debug</code>, en una terminal y en Pyodide.</li>
-          <li>Se comparan el código de salida, la salida normal y la de errores.</li>
+          <li>Los 10 programas oficiales <code>.dsl</code> del repositorio (5 válidos y 5 inválidos).</li>
+          <li>Cada uno ejecutado con y sin <code>--debug</code> (20 ejecuciones reales), en CLI y en el puente web local.</li>
+          <li>Se comparan el código de salida, la salida normal y la salida de errores.</li>
         </ol>
-        <pre class="codigo codigo--corto">python sitio/construir.py
-node sitio/pruebas/paridad.mjs</pre>
+        <pre class="codigo codigo--corto">python codigo/servidor_web.py</pre>
         <a class="enlace-flecha" href="https://github.com/Panazolito/PF_LFAC" rel="noopener">Ver el repositorio en GitHub <svg viewBox="0 0 20 20" aria-hidden="true"><use href="#g-flecha"/></svg></a>
       </div>
     </div>
@@ -369,7 +367,7 @@ node sitio/pruebas/paridad.mjs</pre>
       <summary>Metodología y transparencia</summary>
       <div class="metodologia__cuerpo">
         <p>BootSim DSL fue diseñado, verificado y documentado por el equipo del grupo 1IL-143 siguiendo el marco pedagógico ASPIRE (Assess, Scaffold, Plan, Implement, Reflect, Evaluate), integrando asistencia de inteligencia artificial generativa con registro en la bitácora de decisiones (DDR) y verificación mediante pruebas reales sobre PLY 3.11.</p>
-        <p>La demostración ejecuta el intérprete de Python en el navegador mediante Pyodide (WebAssembly) y en la terminal con Python 3.10 y 3.12. La primera visita descarga unos 13 MB (el motor de Python). Las tipografías (Plus Jakarta Sans, DM Sans y JetBrains Mono) usan la licencia SIL Open Font 1.1.</p>
+        <p>La demostración ejecuta directamente el intérprete original de Python (3.10+) y PLY 3.11 en tu equipo mediante <code>python codigo/servidor_web.py</code>, sin requerir Node.js, npm ni conexión a internet.</p>
       </div>
     </details>
   </div>

@@ -1,6 +1,7 @@
-
+#!/usr/bin/env bash
+# Ejecuta BootSim DSL en Linux, macOS o WSL: ./codigo/run archivo.dsl [--debug]
 aqui="$(cd "$(dirname "$0")" && pwd)"
-# se prueba que el interprete funcione de verdad
+# Se verifica que el intérprete funcione realmente antes de delegar la ejecución
 for interprete in python3 python; do
     if "$interprete" -c "import sys" >/dev/null 2>&1; then
         exec "$interprete" "$aqui/main.py" "$@"

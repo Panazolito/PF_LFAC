@@ -38,16 +38,90 @@ const sinMovimiento = matchMedia('(prefers-reduced-motion: reduce)').matches;
   matchMedia('(min-width: 961px)').addEventListener('change', (e) => { if (e.matches) cerrar(false); });
 }
 
-// ---------- seccion activa en el menu ----------
+// ---------- seccion activa en el menu (con indicador circular deslizante) ----------
 {
+  const menu = $('menu');
   const enlaces = [...document.querySelectorAll('.menu a:not(.menu__laboratorio)')];
   const porId = new Map(enlaces.map((a) => [a.getAttribute('href').slice(1), a]));
   const secciones = [...document.querySelectorAll('main > section[id]')];
-  const marcar = (id) => enlaces.forEach((a) => (a === porId.get(id) ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+
+  let indicador = $('menu-indicador');
+  if (!indicador) {
+    indicador = document.createElement('span');
+    indicador.id = 'menu-indicador';
+    indicador.className = 'menu__indicador sin-transicion';
+    indicador.setAttribute('aria-hidden', 'true');
+    menu.append(indicador);
+  }
+
+  let activo = null;
+  let primerPosicionamiento = true;
+  let destinoClic = null;
+  let temporizadorDestino = null;
+
+  const moverIndicador = (enlace, inmediato) => {
+    if (!enlace) return;
+    const rectMenu = menu.getBoundingClientRect();
+    const rectEnlace = enlace.getBoundingClientRect();
+    if (!rectEnlace.width || !rectMenu.width) return;
+    const centroX = rectEnlace.left - rectMenu.left + rectEnlace.width / 2;
+
+    if (inmediato || primerPosicionamiento) {
+      indicador.classList.add('sin-transicion');
+      indicador.style.transform = `translate3d(${centroX}px, 0, 0)`;
+      indicador.classList.add('visible');
+      primerPosicionamiento = false;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => indicador.classList.remove('sin-transicion'));
+      });
+      return;
+    }
+    indicador.classList.remove('sin-transicion');
+    indicador.style.transform = `translate3d(${centroX}px, 0, 0)`;
+    indicador.classList.add('visible');
+  };
+
+  const marcar = (id, inmediato = false) => {
+    const objetivo = porId.get(id);
+    if (!objetivo) return;
+    activo = objetivo;
+    enlaces.forEach((a) => (a === objetivo ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+    moverIndicador(objetivo, inmediato);
+  };
+
+  const fijarDestino = (id) => {
+    if (!porId.has(id)) return;
+    destinoClic = id;
+    clearTimeout(temporizadorDestino);
+    temporizadorDestino = setTimeout(() => { destinoClic = null; }, 1400);
+    marcar(id);
+  };
+
+  // desliza de inmediato al pulsar cualquier enlace de navegacion hacia una seccion del menu
+  document.querySelectorAll('.cabecera a[href^="#"]').forEach((a) => {
+    a.addEventListener('click', () => fijarDestino(a.getAttribute('href').slice(1)));
+  });
+
   const observador = new IntersectionObserver((entradas) => {
-    for (const e of entradas) if (e.isIntersecting) marcar(e.target.id);
+    for (const e of entradas) {
+      if (!e.isIntersecting) continue;
+      if (destinoClic) {
+        if (e.target.id === destinoClic) {
+          destinoClic = null;
+          clearTimeout(temporizadorDestino);
+        }
+        continue;
+      }
+      marcar(e.target.id);
+    }
   }, { rootMargin: '-45% 0px -50% 0px' });
   secciones.forEach((s) => observador.observe(s));
+
+  // reposiciona sin salto al cambiar el tamano de ventana o volver de movil a escritorio
+  window.addEventListener('resize', () => moverIndicador(activo, true));
+  matchMedia('(min-width: 961px)').addEventListener('change', (e) => { if (e.matches) moverIndicador(activo, true); });
+
+  marcar((location.hash && porId.has(location.hash.slice(1)) ? location.hash.slice(1) : 'inicio'), true);
 }
 
 // ---------- placa base de la portada: las cinco etapas se encienden en orden ----------

@@ -12,6 +12,7 @@ Uso desde otros módulos:
 """
 import io
 import sys
+import threading
 from collections import namedtuple
 from dataclasses import dataclass
 
@@ -19,7 +20,7 @@ import ply.yacc as yacc
 
 from ast_nodos import (Asignar, BinOp, Bloque, Comando, Invalida, Literal, Opcion, Programa, Repetir, Si, UnOp,
                        Variable)
-from lexer import RESERVADAS, columna, crear_lexer, tokens
+from lexer import RESERVADAS, columna, crear_lexer, normalizar_bom, tokens
 
 ErrorSintactico = namedtuple('ErrorSintactico', ['linea', 'columna', 'mensaje', 'fragmento'])
 
@@ -154,6 +155,29 @@ class GramaticaBootSim:
             p[0] = Invalida(linea=ultimo.linea, columna=ultimo.columna)
         else:
             p[0] = Invalida(**self.ubicar(p, 2))
+
+    def p_sentencia_error_bloque_si(self, p):
+        """sentencia : IF expr THEN error ENDIF
+                     | IF error ENDIF
+                     | IF expr THEN lista_sentencias ELSE error ENDIF
+                     | IF expr THEN error ELSE lista_sentencias ENDIF
+                     | IF expr THEN error ELSE error ENDIF"""
+        # recuperacion estructural: preserva el cierre ENDIF/ELSE para no cascadear hasta fin de archivo
+        p.parser.errok()
+        p[0] = Invalida(**self.ubicar(p, 1))
+
+    def p_sentencia_error_bloque_repetir(self, p):
+        """sentencia : REPEAT expr TIMES error ENDREPEAT
+                     | REPEAT error ENDREPEAT"""
+        # recuperacion estructural: cierra el REPEAT defectuoso en su ENDREPEAT correspondiente
+        p.parser.errok()
+        p[0] = Invalida(**self.ubicar(p, 1))
+
+    def p_sentencia_error_bloque_begin(self, p):
+        """sentencia : BEGIN error END"""
+        # recuperacion estructural: cierra el bloque BEGIN defectuoso en su END correspondiente
+        p.parser.errok()
+        p[0] = Invalida(**self.ubicar(p, 1))
 
     # ---------- comandos ----------
 
@@ -304,7 +328,9 @@ class GramaticaBootSim:
         self.anotar(p.lineno, columna(self.texto, p.lexpos), mensaje, str(p.value))
 
     def error_fin_de_archivo(self, esperados):
-        linea, col = self.lexer.lineno, columna(self.texto, len(self.texto))
+        # calcula la linea real del fin de archivo incluso si el lexer se trunco antes de leer todas las lineas
+        linea = self.texto.count('\n') + 1
+        col = columna(self.texto, len(self.texto))
         abiertos = [s for s in self.parser.symstack if getattr(s, 'type', None) in CIERRES]
         if abiertos:
             abierto = abiertos[-1]
@@ -362,6 +388,7 @@ def construir_parser(registro=None):
 
 
 _parser = None
+_candado_parser = threading.Lock()
 
 
 def obtener_parser():
@@ -372,16 +399,18 @@ def obtener_parser():
 
 
 def analizar(texto):
-    """analiza un programa completo y devuelve un ResultadoSintactico. cada llamada empieza limpia."""
-    parser = obtener_parser()
-    gramatica = parser.gramatica
-    gramatica.errores = []
-    gramatica.parcial = None
-    gramatica.texto = texto
-    gramatica.lexer = crear_lexer()
-    raiz = parser.parse(texto, lexer=gramatica.lexer)
-    return ResultadoSintactico(raiz if raiz is not None else gramatica.parcial,
-                               list(gramatica.lexer.errores), list(gramatica.errores))
+    """analiza un programa completo y devuelve un ResultadoSintactico. cada llamada empieza limpia y es segura entre hilos."""
+    texto = normalizar_bom(texto)
+    with _candado_parser:
+        parser = obtener_parser()
+        gramatica = parser.gramatica
+        gramatica.errores = []
+        gramatica.parcial = None
+        gramatica.texto = texto
+        gramatica.lexer = crear_lexer()
+        raiz = parser.parse(texto, lexer=gramatica.lexer)
+        return ResultadoSintactico(raiz if raiz is not None else gramatica.parcial,
+                                   list(gramatica.lexer.errores), list(gramatica.errores))
 
 
 def formatear_errores(resultado):
