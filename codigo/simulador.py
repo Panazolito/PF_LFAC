@@ -27,7 +27,7 @@ class ErrorEjecucion(Exception):
 
 @dataclass
 class ResultadoSimulacion:
-    """lo que deja una ejecucion. son datos nuevos de esa ejecucion: ninguna otra los comparte."""
+    """lo que deja una ejecucion. son datos nuevos de esa ejecucion: ninguna otra los comparte"""
     eventos: list
     traza: list
     variables: dict
@@ -40,7 +40,7 @@ class ResultadoSimulacion:
 
     @property
     def termino_en_error(self):
-        """el equipo simulado quedo en ERROR_POST, ERROR_ARRANQUE o KERNEL_PANIC."""
+        """el equipo simulado quedo en ERROR_POST, ERROR_ARRANQUE o KERNEL_PANIC"""
         return self.estado_final in reglas.ESTADOS_ERROR
 
 
@@ -52,7 +52,7 @@ class ResultadoProceso:
 
 
 def describir_datos(estado, datos):
-    """una linea legible con lo que la maquina simulada tiene registrado (para SHOW_STATUS)."""
+    """una linea legible con lo que la maquina simulada tiene registrado (para SHOW_STATUS)"""
     def lectura(clave, unidad=''):
         return 'sin leer' if datos[clave] is None else f'{datos[clave]}{unidad}'
 
@@ -72,7 +72,7 @@ def formatear_valor(valor):
 
 
 def formatear_evento(evento):
-    """una linea para mostrar lo que paso con un comando: [línea L] COMANDO argumentos -> resultado."""
+    """una linea para mostrar lo que paso con un comando: [línea L] COMANDO argumentos -> resultado"""
     esperado = reglas.ARGUMENTOS[evento.comando]
     argumentos = ''.join(' ' + (v if isinstance(p, tuple) else formatear_valor(v)) for v, p in zip(evento.argumentos, esperado))
     if evento.tipo == reglas.RECHAZADO:
@@ -87,7 +87,7 @@ def formatear_evento(evento):
 
 
 class Simulador(Visitante):
-    """ejecuta un Programa. cada objeto sirve para una sola ejecucion (empieza con todo limpio)."""
+    """ejecuta un Programa. cada objeto sirve para una sola ejecucion (empieza con todo limpio)"""
 
     def __init__(self):
         self.estado = 'APAGADO'
@@ -248,12 +248,12 @@ class Simulador(Visitante):
 
 
 def simular(programa):
-    """ejecuta un Programa ya validado y devuelve un ResultadoSimulacion nuevo. no modifica el arbol."""
+    """ejecuta un Programa ya validado y devuelve un ResultadoSimulacion nuevo. no modifica el arbol"""
     return Simulador().ejecutar(programa)
 
 
 def procesar(texto):
-    """analiza un texto y lo simula solo si no tiene errores lexicos, sintacticos ni semanticos (los avisos no bloquean)."""
+    """analiza un texto y lo simula solo si no tiene errores lexicos, sintacticos ni semanticos (los avisos no bloquean)"""
     analisis = validar_texto(texto)
     programa = analisis.programa
     return ResultadoProceso(analisis, simular(programa) if programa is not None else None)
