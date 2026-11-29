@@ -12,8 +12,6 @@
   </a>
 </p>
 
-> **Demo interactiva en línea (sin instalar nada):** [https://panazolito.github.io/PF_LFAC/](https://panazolito.github.io/PF_LFAC/) — Ejecuta el código real de `codigo/` con PLY 3.11 directamente en el navegador. También puedes abrirla localmente sin internet con `python codigo/servidor_web.py`.
-
 ---
 
 ## 1. Descripción General
