@@ -35,7 +35,7 @@ INICIOS_DE_VALOR = {'ENTERO', 'ID', 'TRUE', 'FALSE', 'PARENIZQ'}
 
 
 def describir_token(tipo, valor):
-    """nombra un token para un mensaje de error, en palabras sencillas."""
+    """nombra un token para un mensaje de error, en palabras sencillas"""
     if tipo == 'ID':
         return f"el nombre '{valor}'"
     if tipo == 'ENTERO':
@@ -48,7 +48,7 @@ def describir_token(tipo, valor):
 
 
 def explicar_esperado(esperados):
-    """a partir de los tokens que habrian sido validos, arma la frase 'se esperaba ...'. vacia si no hay una frase clara."""
+    """a partir de los tokens que habrian sido validos, arma la frase 'se esperaba ...'. vacia si no hay una frase clara"""
     e = set(esperados) - {'error'}
     if 'PUNTOYCOMA' in e:
         return "se esperaba ';' al final de la sentencia anterior"
@@ -77,12 +77,12 @@ def explicar_esperado(esperados):
 
 
 class GramaticaBootSim:
-    """las reglas de ply. cada metodo p_... es una produccion de la gramatica y devuelve un nodo del arbol."""
+    """las reglas de ply. cada metodo p_... es una produccion de la gramatica y devuelve un nodo del arbol"""
 
     tokens = tokens
     start = 'programa'
 
-    # de menor a mayor precedencia, como en el anexo c
+    # de menor a mayor precedencia
     precedence = (
         ('left', 'OR'),
         ('left', 'AND'),
@@ -102,10 +102,10 @@ class GramaticaBootSim:
         self.parcial = None
 
     def ubicar(self, p, n):
-        # linea y columna del simbolo n de la produccion (solo para tokens)
+        # linea y columna del simbolo n de la produccion
         return {'linea': p.lineno(n), 'columna': columna(p.lexer.lexdata, p.lexpos(n))}
 
-    # ---------- programa y listas ----------
+    # Programa y listas 
 
     def p_programa(self, p):
         """programa : lista_sentencias"""
@@ -120,7 +120,7 @@ class GramaticaBootSim:
         p[1].append(p[2])
         p[0] = p[1]
 
-    # ---------- sentencias ----------
+    # Sentencias
 
     def p_sentencia_comando(self, p):
         """sentencia : comando PUNTOYCOMA"""
@@ -179,7 +179,7 @@ class GramaticaBootSim:
         p.parser.errok()
         p[0] = Invalida(**self.ubicar(p, 1))
 
-    # ---------- comandos ----------
+    # Comandos
 
     def p_comando_simple(self, p):
         """comando : POWER_ON
@@ -231,7 +231,7 @@ class GramaticaBootSim:
                        | NETWORK"""
         p[0] = Opcion(p[1], **self.ubicar(p, 1))
 
-    # ---------- expresiones ----------
+    # Expresiones
 
     def p_expr_binaria(self, p):
         """expr : expr MAS expr
@@ -277,7 +277,7 @@ class GramaticaBootSim:
         """expr : ID"""
         p[0] = Variable(p[1], **self.ubicar(p, 1))
 
-    # ---------- errores sintacticos ----------
+    # Errores sintacticos
 
     def guardar_parcial(self):
         for simbolo in self.parser.symstack:
@@ -363,7 +363,7 @@ class ResultadoSintactico:
 
 
 class RegistroSoloAdvertencias(yacc.PlyLogger):
-    """igual que el registro normal de ply, pero sin los mensajes informativos (por ejemplo 'Generating LALR tables')."""
+    """igual que el registro normal de ply, pero sin los mensajes informativos (por ejemplo 'Generating LALR tables')"""
 
     def info(self, mensaje, *args, **kwargs):
         pass
@@ -399,7 +399,7 @@ def obtener_parser():
 
 
 def analizar(texto):
-    """analiza un programa completo y devuelve un ResultadoSintactico. cada llamada empieza limpia y es segura entre hilos."""
+    """analiza un programa completo y devuelve un ResultadoSintactico. cada llamada empieza limpia y es segura entre hilos"""
     texto = normalizar_bom(texto)
     with _candado_parser:
         parser = obtener_parser()

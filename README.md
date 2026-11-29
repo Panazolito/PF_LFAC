@@ -6,6 +6,14 @@
 * **Asignatura:** Lenguajes Formales, Autómatas y Compiladores (Grupo 1IL-143) — 2do Semestre 2026
 * **Profesor:** Javier E. Sánchez Galán
 
+<p align="left">
+  <a href="https://panazolito.github.io/PF_LFAC/" target="_blank">
+    <img src="https://img.shields.io/badge/▶_Probar_Simulador_Web_en_Vivo-BootSim_DSL-14B8C8?style=for-the-badge" alt="Probar Simulador Web BootSim DSL en vivo">
+  </a>
+</p>
+
+> **Demo interactiva en línea (sin instalar nada):** [https://panazolito.github.io/PF_LFAC/](https://panazolito.github.io/PF_LFAC/) — Ejecuta el código real de `codigo/` con PLY 3.11 directamente en el navegador. También puedes abrirla localmente sin internet con `python codigo/servidor_web.py`.
+
 ---
 
 ## 1. Descripción General

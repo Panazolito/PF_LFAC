@@ -2,6 +2,8 @@
 
 Este directorio contiene la implementación modular del analizador léxico, analizador sintáctico LALR(1), Árbol de Sintaxis Abstracta (AST), validador semántico y simulador de arranque para **BootSim DSL**, desarrollado en **Python 3.12.10** utilizando exclusivamente **PLY 3.11**.
 
+[![Probar Simulador Web en Vivo](https://img.shields.io/badge/▶_Abrir_Simulador_Web_en_Vivo-BootSim_DSL-14B8C8?style=for-the-badge)](https://panazolito.github.io/PF_LFAC/)
+
 ## 1. Archivos del Analizador
 * `lexer.py`: Analizador léxico en PLY. Reconoce los 12 comandos del dominio, 35 palabras reservadas en mayúsculas, identificadores, enteros (acotados a 18 dígitos significativos), cadenas, operadores y comentarios (`#` y `//`), normaliza UTF-8 BOM inicial y reporta errores léxicos con línea y columna exactas con recuperación vía `t.lexer.skip(1)`.
 * `parser.py`: Analizador sintáctico LALR(1) en PLY (0 conflictos shift/reduce y 0 reduce/reduce). Construye el AST, aplica recuperación de errores tanto en sentencias (`error PUNTOYCOMA`) como en cierres de bloques (`IF/ELSE/ENDIF`, `REPEAT/ENDREPEAT`, `BEGIN/END`) con `p.parser.errok()`, y protege el acceso concurrente mediante `threading.Lock`.

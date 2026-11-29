@@ -1,0 +1,112 @@
+name: Publicar BootSim DSL en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  construir-y-publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Empaquetar sitio estático con el código real de codigo/ y PLY 3.11
+        run: |
+          python - << 'PY'
+          import json, re, shutil, sys
+          from pathlib import Path
+
+          raiz = Path(".").resolve()
+          dist = raiz / "sitio" / "dist"
+          if dist.exists():
+              shutil.rmtree(dist)
+          dist.mkdir(parents=True)
+
+          # 1. Copiar sitio/web/
+          for f in (raiz / "sitio" / "web").rglob("*"):
+              if f.is_file():
+                  dst = dist / f.relative_to(raiz / "sitio" / "web")
+                  dst.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(f, dst)
+
+          # 2. Copiar logos
+          (dist / "img").mkdir(exist_ok=True)
+          for logo in ("logo_utp.png", "logo_fisc.png"):
+              src = raiz / "assets" / "logos" / logo
+              if src.is_file():
+                  shutil.copy2(src, dist / "img" / logo)
+
+          # 3. Copiar modulos Python reales + puente + PLY 3.11
+          py_dir = dist / "py"
+          py_dir.mkdir()
+          modulos = [
+              "ast_nodos.py", "lexer.py", "parser.py",
+              "semantica.py", "simulador.py", "reglas_arranque.py", "main.py",
+          ]
+          for m in modulos:
+              shutil.copy2(raiz / "codigo" / m, py_dir / m)
+          shutil.copy2(raiz / "sitio" / "py" / "puente.py", py_dir / "puente.py")
+          (py_dir / "ply").mkdir()
+          for pf in ("__init__.py", "lex.py", "yacc.py"):
+              shutil.copy2(raiz / "codigo" / "ply" / pf, py_dir / "ply" / pf)
+
+          archivos = sorted(str(p.relative_to(py_dir)).replace("\\", "/") for p in py_dir.rglob("*.py"))
+          (py_dir / "manifest.json").write_text(json.dumps({"archivos": archivos}, indent=1), encoding="utf-8")
+
+          # 4. Generar ejemplos.json desde pruebas/
+          ejemplos = []
+          for tipo, carpeta in (("valido", "validos"), ("invalido", "invalidos")):
+              for archivo in sorted((raiz / "pruebas" / carpeta).glob("*.dsl")):
+                  texto = archivo.read_text(encoding="utf-8")
+                  primera = texto.splitlines()[0] if texto else ""
+                  m = re.match(r"\s*(?:#|//)\s*(?:in)?valido\s*\d+\s*:\s*(.+)$", primera, re.I)
+                  titulo = (m.group(1).strip() if m else archivo.stem).rstrip(".")
+                  ejemplos.append({
+                      "id": archivo.stem,
+                      "ruta": f"pruebas/{carpeta}/{archivo.name}",
+                      "tipo": tipo,
+                      "titulo": titulo,
+                      "texto": texto,
+                  })
+          (dist / "ejemplos.json").write_text(json.dumps(ejemplos, ensure_ascii=False, indent=1), encoding="utf-8")
+
+          # 5. Calcular paridad.json y version.json reales con servidor_web
+          sys.path.insert(0, str(raiz / "codigo"))
+          import servidor_web
+          paridad = json.loads(servidor_web.obtener_paridad_json().decode("utf-8"))
+          paridad["motor"] = "GitHub Pages (Pyodide + PLY 3.11)"
+          (dist / "paridad.json").write_text(json.dumps(paridad, ensure_ascii=False, indent=1), encoding="utf-8")
+          version = json.loads(servidor_web.obtener_version_json().decode("utf-8"))
+          version["motor"] = "Pyodide (WebAssembly)"
+          (dist / "version.json").write_text(json.dumps(version, ensure_ascii=False, indent=1), encoding="utf-8")
+
+          print("sitio/dist empaquetado correctamente:", len(archivos), "archivos Python,", len(ejemplos), "ejemplos.")
+          PY
+
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Subir artefacto de la página
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: sitio/dist
+
+      - name: Publicar en GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

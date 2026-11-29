@@ -127,7 +127,8 @@ function motorListo(r) {
   listo = true;
   const punto = document.querySelector('#estado-motor .punto');
   punto.className = 'punto punto--listo';
-  $('estado-motor-texto').textContent = `Listo: Python ${r.python} local · PLY ${r.ply}`;
+  const origen = r.modo === 'navegador' ? 'en el navegador (Pyodide)' : 'local';
+  $('estado-motor-texto').textContent = `Listo: Python ${r.python} ${origen} · PLY ${r.ply}`;
   $('boton-ejecutar').disabled = false;
   editor.palabras(r.palabras);
   maquina = crearMaquina($('maquina'), r);
@@ -333,7 +334,7 @@ function pintarSalida(d) {
   $('salida-nota').replaceChildren(
     document.createTextNode('Esto es lo que imprime, letra por letra, '),
     crear('code', '', `python codigo/main.py ${u.ruta}${u.debug ? ' --debug' : ''}`),
-    document.createTextNode(` con código de salida ${d.codigo}. Corrió en ${d.milisegundos} ms en el servidor local.`),
+    document.createTextNode(` con código de salida ${d.codigo}. Corrió en ${d.milisegundos} ms.`),
   );
 }
 $('copiar-salida').addEventListener('click', async (e) => {
