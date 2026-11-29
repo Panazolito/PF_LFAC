@@ -17,6 +17,9 @@ concurrency:
 jobs:
   construir-y-publicar:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -95,6 +98,9 @@ jobs:
           version = json.loads(servidor_web.obtener_version_json().decode("utf-8"))
           version["motor"] = "Pyodide (WebAssembly)"
           (dist / "version.json").write_text(json.dumps(version, ensure_ascii=False, indent=1), encoding="utf-8")
+
+          # 6. Archivo .nojekyll para que GitHub Pages sirva todos los archivos tal cual
+          (dist / ".nojekyll").write_text("", encoding="utf-8")
 
           print("sitio/dist empaquetado correctamente:", len(archivos), "archivos Python,", len(ejemplos), "ejemplos.")
           PY
