@@ -242,7 +242,7 @@ class AnalizadorSemantico(Visitante):
                 self.error('S4', nodo, f'{nodo.nombre} espera un valor {permitido} como argumento {numero} y recibió uno {tipo}')
                 valor = None
             valores.append(valor if tipo == permitido else None)
-        if nodo.nombre == 'LOAD_KERNEL' and valores[0] == '':
+        if nodo.nombre == 'LOAD_KERNEL' and isinstance(valores[0], str) and not valores[0].strip():
             self.error('S7', nodo, 'LOAD_KERNEL necesita un nombre de kernel que no esté vacío')
             valores[0] = None
         return valores

@@ -170,7 +170,7 @@ class Simulador(Visitante):
             minimo, maximo, _, unidad = reglas.LIMITES[nodo.nombre]
             if not minimo <= valores[0] <= maximo:
                 raise ErrorEjecucion(nodo, f'{nodo.nombre}: {valores[0]} {unidad} está fuera del rango permitido ({minimo} a {maximo})')
-        if nodo.nombre == 'LOAD_KERNEL' and valores[0] == '':
+        if nodo.nombre == 'LOAD_KERNEL' and isinstance(valores[0], str) and not valores[0].strip():
             raise ErrorEjecucion(nodo, 'LOAD_KERNEL necesita un nombre de kernel que no esté vacío')
 
     def visitar_Si(self, nodo):
